@@ -34,6 +34,22 @@ const key='shimix-charge-records-v1';
    for(const c of await choix.all())await c.check();
    await cliquer('Confirmer les lignes cochées');
  }
+ if(process.argv[3]){
+   const credit=JSON.parse(fs.readFileSync(process.argv[3]));
+   const g=credit.invoices[0];
+   await reset();await proposer(credit);assert.equal(await choix.count(),1);
+   await importer();await p.reload();
+   const lignes=JSON.parse(await raw()).charges;
+   assert.equal(lignes.length,1);assert.equal(lignes[0].cost,0);
+   assert.equal(lignes[0].kwh,g.kwh);assert.equal(lignes[0].attachment.data.split(',')[1],g.pdf);
+   await p.click('#receiptsTab');await proposer(credit);assert.equal(await choix.count(),0);
+   await reset({...seed,charges:[{id:'brut',date:g.date,station:g.station,kwh:g.kwh,cost:8.20}]});
+   const brut=await raw();await proposer(credit);assert.equal(await choix.count(),0);
+   assert.match(await p.locator('#apercuClara').innerText(),/brut et le net/);assert.equal(await raw(),brut);
+   await reset();await proposer({...credit,invoices:[{...g,creditConfirme:false}]});assert.equal(await choix.count(),0);
+   console.log('Crédit, parking, PDF, réouverture et conflit brut/net contrôlés.');
+   assert.deepEqual(errors,[]);return;
+ }
  await reset();const avant=await raw();await proposer();
  assert.equal(await choix.count(),2);assert.equal(await raw(),avant);
  if(process.env.PREUVE)await p.locator('#lotClara').evaluate(el=>el.parentElement.scrollIntoView());

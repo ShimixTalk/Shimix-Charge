@@ -36,7 +36,7 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
   }
   async function verifier(f,connus,hashes){
     if(!f || f.kind!=='invoice' || !texte(f.supplier,80) || !texte(f.number,90) ||
-      !date(f.invoiceDate) || !date(f.date) || !texte(f.station,140) || !euros(f.cost) ||
+      !date(f.invoiceDate) || !date(f.date) || !texte(f.station,140) || !(euros(f.cost) || (f.cost===0 && f.creditConfirme===true && normal(f.supplier)==="electra")) ||
       f.currency!=='EUR' || !Number.isFinite(f.kwh) || f.kwh<=0 || f.kwh>1000 ||
       !['attachment','body','document'].includes(f.origin) ||
       !Array.isArray(f.uncertain) || f.uncertain.length ||
@@ -49,13 +49,15 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
        await empreinte(bytes)!==f.hash)throw Error('PDF invalide ou altéré.');
     if(hashes.has(f.hash) || connus.some(x=>x.invoice && cleFacture(x.invoice)===cleFacture(f)))
       throw Error('Doublon de document ou de numéro.');
+    if(connus.some(x=>x.date===f.date && Math.abs(x.kwh-f.kwh)<.005 && !meme(x,f)))
+      throw Error("Même jour et même énergie avec un autre montant. Vérifie le brut et le net.");
     const candidats=connus.filter(x=>meme(x,f));
     const cible=candidats[0];
     if(candidats.length && (candidats.length!==1 || !lire().charges.includes(cible) ||
        cible.attachment || cible.invoice || normal(cible.station)!==normal(f.station)))
       throw Error('Recharge ambiguë, déjà justifiée ou dans la corbeille.');
     const {supplier,number,invoiceDate,currency,origin,sourceHash,rate}=f;
-    const invoice={supplier,number,invoiceDate,currency,origin,sourceHash,rate};
+    const invoice={creditConfirme:f.creditConfirme===true,supplier,number,invoiceDate,currency,origin,sourceHash,rate};
     const attachment={type:'application/pdf',name:(origin==='body'?'Copie-mail-':'Facture-')+
       number.replace(/[^\w.-]/g,'_')+'.pdf',data:'data:application/pdf;base64,'+f.pdf,pdfHash:f.hash};
     const ligne={...(cible||{id:identifiant(),date:f.date,station:f.station,kwh:f.kwh,cost:f.cost,
@@ -97,7 +99,7 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
           const details=document.createElement('div');
           details.style.cssText='font-size:14px;white-space:pre-line;margin-bottom:10px';
           details.textContent='Facture du '+jour(f.invoiceDate)+' · '+(f.origin==='body'?'copie du mail':'PDF original')+
-            '\nRecharge du '+jour(ligne.date)+'\n'+ligne.station+'\n'+nombre(ligne.kwh)+' kWh · '+moneyLocal(ligne.cost)+(f.rate==null?'':' · '+nombre(f.rate)+' €/kWh');
+            '\nRecharge du '+jour(ligne.date)+'\n'+ligne.station+'\n'+nombre(ligne.kwh)+' kWh · '+moneyLocal(ligne.cost)+(f.cost===0?' net après crédit, vérifier le PDF':'')+(f.rate==null?'':' · '+nombre(f.rate)+' €/kWh');
           p.append(label,details,bouton('Vérifier le PDF',()=>ouvrir(f.pdf)));
           plan.push({choix,ligne,cible});
         }catch(e){p.textContent='Ligne '+(i+1)+' ignorée — '+e.message;}
