@@ -13,10 +13,13 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
   };
   const valider=bouton('Confirmer les lignes cochées',confirmer);
   const annuler=bouton('Annuler le dernier import',retour);
-  valider.hidden=annuler.hidden=true;
+  valider.hidden=annuler.hidden=true;valider.style.marginTop='14px';
   zone.prepend(titre,info,champ,liste,valider,bilan,annuler);
   const json=JSON.stringify;
   let plan=[], avant, instant, chargee=localStorage.getItem(cle), dernier;
+  const jour=t=>new Date(t+'T12:00:00Z').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+  const moneyLocal=v=>v.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+  const nombre=v=>v.toLocaleString('fr-FR',{maximumFractionDigits:4});
   const normal=t=>t.trim().normalize('NFC').toLowerCase();
   const texte=(t,n)=>typeof t==='string' && t.trim().length>0 && t.length<=n && !/[\x00-\x1f<>]/.test(t);
   const date=t=>typeof t==='string' && /^20\d\d-\d\d-\d\d$/.test(t) &&
@@ -83,19 +86,24 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
       }
       for(const [i,f] of lot.invoices.entries()){
         const p=document.createElement('div');liste.append(p);
+        p.style.cssText='padding:14px 0;border-bottom:1px solid #7698ac55;overflow-wrap:anywhere;line-height:1.4';
         try{
           const {ligne,cible}=await verifier(f,connus,hashes);
           const choix=document.createElement('input');choix.type='checkbox';choix.style.width='auto';
           const label=document.createElement('label');
-          label.append(choix, ' '+(cible?'Rattacher':'Ajouter')+' · '+f.supplier+' · '+f.number+' · facture du '+
-            f.invoiceDate+' · '+(f.origin==='body'?'copie du mail':'PDF original')+' · recharge du '+
-            ligne.date+' · '+ligne.station+' · '+ligne.kwh+' kWh · '+ligne.cost+' €'+(f.rate==null?'':' · '+f.rate+' €/kWh'));
-          p.append(label,bouton('Vérifier le PDF',()=>ouvrir(f.pdf)));
+          choix.style.cssText='width:21px;height:21px;margin:0;accent-color:#21a9cf;flex:none';
+          label.style.cssText='display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650;margin-bottom:8px';
+          label.append(choix, (cible?'Rattacher':'Ajouter')+' · '+f.supplier+' · '+f.number);
+          const details=document.createElement('div');
+          details.style.cssText='font-size:14px;white-space:pre-line;margin-bottom:10px';
+          details.textContent='Facture du '+jour(f.invoiceDate)+' · '+(f.origin==='body'?'copie du mail':'PDF original')+
+            '\nRecharge du '+jour(ligne.date)+'\n'+ligne.station+'\n'+nombre(ligne.kwh)+' kWh · '+moneyLocal(ligne.cost)+(f.rate==null?'':' · '+nombre(f.rate)+' €/kWh');
+          p.append(label,details,bouton('Vérifier le PDF',()=>ouvrir(f.pdf)));
           plan.push({choix,ligne,cible});
         }catch(e){p.textContent='Ligne '+(i+1)+' ignorée — '+e.message;}
       }
       valider.hidden=!plan.length;
-      bilan.textContent=plan.length+' admissible(s), '+(lot.invoices.length-plan.length)+' écartée(s). Aucun changement.';
+      bilan.textContent='À vérifier · '+plan.length+'   /   Écartées · '+(lot.invoices.length-plan.length)+'. Aucun changement.';
     }catch(e){bilan.textContent='Import bloqué. '+e.message;}
     finally{champ.value='';champ.disabled=false;}
   };
@@ -121,7 +129,7 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
       liste.replaceChildren();valider.hidden=true;annuler.hidden=false;
       bilan.textContent=lignes.length+' import(s) vérifié(s). Sur cet appareil dans SHIMIX Charge › Recharges › Historique.';
       for(const {ligne} of lignes){
-        const p=document.createElement('p');p.textContent=ligne.date+' · '+ligne.station+' · '+ligne.invoice.number+' · '+ligne.attachment.name;
+        const p=document.createElement('p');p.textContent=jour(ligne.date)+' · '+ligne.station+' · '+ligne.invoice.number+' · '+ligne.attachment.name;
         p.append(bouton('Ouvrir',()=>{
           let x;try{x=JSON.parse(localStorage.getItem(cle)).charges.find(c=>c.id===ligne.id);}catch{}
           if(json(x)!==json(ligne)){bilan.textContent='Ce résultat a changé.';return;}

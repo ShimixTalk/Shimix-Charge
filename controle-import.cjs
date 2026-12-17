@@ -36,6 +36,8 @@ const key='shimix-charge-records-v1';
  }
  await reset();const avant=await raw();await proposer();
  assert.equal(await choix.count(),2);assert.equal(await raw(),avant);
+ if(process.env.PREUVE)await p.locator('#lotClara').evaluate(el=>el.parentElement.scrollIntoView());
+ if(process.env.PREUVE)await p.screenshot({path:'apercu.png'});
  await importer();
  const apres=await raw(),lignes=JSON.parse(apres).charges;
  assert.equal(lignes.length,2);
@@ -45,11 +47,41 @@ const key='shimix-charge-records-v1';
    assert.equal(x.attachment.pdfHash,lot.invoices[i].hash);
  }
  assert.equal(await p.locator('#history tr').count(),2);
+ const ouverture=p.waitForEvent('popup');
+ await p.getByRole('button',{name:'Ouvrir',exact:true}).first().click();
+ const pdf=await ouverture;
+ const url=pdf.url();
+ assert.ok(url.startsWith('blob:'));
+ const empreinte=await p.evaluate(async url=>{
+   const d=await (await fetch(url)).arrayBuffer();
+   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',d))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ },url);
+ assert.equal(empreinte,lot.invoices[0].hash);
+ await pdf.close();
  await cliquer('Annuler le dernier import');assert.equal(await raw(),avant);
  await proposer();await importer();const attendu=await raw();
  await p.reload();assert.equal(await raw(),attendu);
  assert.equal(await p.locator('#history tr').count(),2);
  assert.equal(await p.locator('#history button').filter({hasText:'Voir reçu'}).count(),2);
+ if(process.env.PREUVE){
+   await p.locator('#history').evaluate(el=>{el.closest('details').open=true;el.scrollIntoView({block:'center'})});
+   await p.screenshot({path:'historique.png'});
+ }
+ await p.locator('#history').evaluate(el=>el.closest('details').open=true);
+ const recus=p.locator('#history button').filter({hasText:'Voir reçu'});
+ const controles=new Set();
+ await p.evaluate(()=>Object.defineProperty(navigator,"share",{value:undefined}));
+ for(const bouton of await recus.all()){
+   await bouton.click();
+   const attente=p.waitForEvent('download');
+   await cliquer('Enregistrer le PDF');
+   const fichier=await attente;
+   const contenu=fs.readFileSync(await fichier.path());
+   controles.add(require('node:crypto').createHash('sha256').update(contenu).digest('hex'));
+   await cliquer('Fermer ×');
+ }
+ assert.deepEqual(controles,new Set(lot.invoices.slice(0,2).map(i=>i.hash)));
+ console.log('Deux reçus récupérés dans l’historique après rechargement, empreintes identiques.');
  await p.click('#receiptsTab');await proposer();assert.equal(await choix.count(),0);
  const a=lot.invoices[0],x={id:'preexistant',station:a.station,cost:a.cost,date:a.date,kwh:a.kwh,odometer:280};
  await reset({...seed,charges:[x]});await proposer();await importer();
