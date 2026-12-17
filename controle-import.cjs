@@ -34,6 +34,18 @@ const key='shimix-charge-records-v1';
    for(const c of await choix.all())await c.check();
    await cliquer('Confirmer les lignes cochées');
  }
+ if(process.argv[3]==='mail'){
+   await reset();const initial=await raw();await proposer();
+   assert.equal(await choix.count(),1);assert.equal(await raw(),initial);
+   await importer();await p.reload();
+   const lignes=JSON.parse(await raw()).charges,f=lot.invoices[0];
+   assert.equal(lignes.length,1);const x=lignes[0];
+   assert.equal(x.date,f.date);assert.equal(x.cost,f.cost);assert.equal(x.kwh,f.kwh);
+   assert.equal(x.attachment.data.split(',')[1],f.pdf);
+   assert.equal(await p.locator('#history tr').count(),1);
+   await p.click('#receiptsTab');await proposer();assert.equal(await choix.count(),0);
+   assert.deepEqual(errors,[]);console.log('Mail de test, PDF et métadonnées relus dans Charge. Doublon bloqué.');return
+ }
  if(process.argv[3]){
    const credit=JSON.parse(fs.readFileSync(process.argv[3]));
    const g=credit.invoices[0];
