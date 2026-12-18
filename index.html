@@ -1037,6 +1037,9 @@ async function syncOriginalPDFs(){
 }
 
 if(typeof importerDepuisClara==='function')importerDepuisClara({zone:$('file').parentElement,lire:()=>db,ecrire:v=>{db=v},afficher:render,identifiant:newId,cle:KEY});
+// Ouvert par Clara (#clara) : l'import des factures de Clara est déplié et montré ; iOS exige encore un toucher pour choisir le fichier.
+function montrerImportClara(){if(location.hash!=='#clara')return;const d=$('file').closest('details');if(d)d.open=true;const c=document.getElementById('lotClara');if(c){c.scrollIntoView({block:'center'});c.focus({preventScroll:true});}}
+montrerImportClara();addEventListener('hashchange',montrerImportClara);
 let syncBusy=false;
 async function syncInvoices(){if(syncBusy||!localStorage.getItem(syncKey))return;syncBusy=true;try{
  const res=await fetch(syncEndpoint,{headers:{Authorization:'Bearer '+syncToken()},cache:'no-store'});if(!res.ok)throw Error('Serveur indisponible');
