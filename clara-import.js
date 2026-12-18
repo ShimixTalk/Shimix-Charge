@@ -65,12 +65,31 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
     connus.push(ligne);hashes.add(f.hash);
     return {ligne,cible};
   }
-  champ.onchange=async()=>{
+  champ.onchange=()=>{
     const fichier=champ.files[0];if(!fichier)return;
+    examiner(async()=>{if(fichier.size>5500000)throw Error('Lot trop volumineux.');return fichier.text();});
+  };
+  // Envoyé par Clara : #clara&serveur=https://….ts.net&jeton=… (après #, rien ne part vers GitHub). Lu une seule fois sur le serveur privé de Shim.
+  async function depuisServeur(){
+    const p=new URLSearchParams(location.hash.slice(1));
+    if(!p.has('clara')||!p.get('jeton'))return;
+    history.replaceState(null,'',location.pathname+'#clara');
+    let serveur;
+    try{serveur=new URL(p.get('serveur')||'');}catch{}
+    if(!serveur||serveur.protocol!=='https:'||!/\.ts\.net$/.test(serveur.hostname)||serveur.pathname!=='/'||!/^[0-9a-f]{64}$/.test(p.get('jeton'))){
+      bilan.textContent='Lien de Clara refusé : seul ton serveur privé peut envoyer des factures.';return;
+    }
+    info.textContent='Factures envoyées par Clara depuis ton serveur privé. Vérifie chaque ligne, puis confirme.';
+    await examiner(async()=>{
+      const r=await fetch(serveur.origin+'/api/charge/lot/'+p.get('jeton'),{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+      if(!r.ok)throw Error('Lot introuvable, expiré ou déjà lu. Redemande-le à Clara.');
+      const t=await r.text();if(t.length>5500000)throw Error('Lot trop volumineux.');return t;
+    });
+  }
+  async function examiner(lireTexte){
     champ.disabled=true;plan=[];liste.replaceChildren();valider.hidden=true;bilan.textContent='Contrôle…';
     try{
-      if(fichier.size>5500000)throw Error('Lot trop volumineux.');
-      const lot=JSON.parse(await fichier.text());
+      const lot=JSON.parse(await lireTexte());
       if(lot.format!=='shimix-charge/1'||!Array.isArray(lot.invoices)||!lot.invoices.length||lot.invoices.length>20)
         throw Error('Lot non reconnu ou vide.');
       instant=localStorage.getItem(cle);avant=json(lire());
@@ -108,7 +127,7 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
       bilan.textContent='À vérifier · '+plan.length+'   /   Écartées · '+(lot.invoices.length-plan.length)+'. Aucun changement.';
     }catch(e){bilan.textContent='Import bloqué. '+e.message;}
     finally{champ.value='';champ.disabled=false;}
-  };
+  }
   function persister(obj,attendu){
     const valeur=json(obj);
     if(localStorage.getItem(cle)!==attendu)throw Error('Stockage modifié. Recharge la page.');
@@ -149,4 +168,6 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
       bilan.textContent='État précédent rétabli et vérifié.';
     }catch(e){bilan.textContent='Annulation non confirmée. '+e.message;}
   }
+  depuisServeur();
+  addEventListener('hashchange',depuisServeur);
 }
