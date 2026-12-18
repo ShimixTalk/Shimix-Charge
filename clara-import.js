@@ -81,7 +81,9 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
     }
     info.textContent='Factures envoyées par Clara depuis ton serveur privé. Vérifie chaque ligne, puis confirme.';
     await examiner(async()=>{
-      const r=await fetch(serveur.origin+'/api/charge/lot/'+p.get('jeton'),{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+      let r;
+      try{r=await fetch(serveur.origin+'/api/charge/lot/'+p.get('jeton'),{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});}
+      catch{throw Error('Ton serveur privé ne répond pas. Vérifie que Tailscale est actif sur cet appareil, puis redemande à Clara.');}
       if(!r.ok)throw Error('Lot introuvable, expiré ou déjà lu. Redemande-le à Clara.');
       const t=await r.text();if(t.length>5500000)throw Error('Lot trop volumineux.');return t;
     });
