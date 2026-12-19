@@ -36,6 +36,20 @@ const lot=fs.readFileSync(process.argv[2],'utf8'),key='shimix-charge-records-v1'
   await p.goto(`https://charge.invalid/index.html#clara&serveur=${encodeURIComponent('https://mechant.example')}&jeton=${'c'.repeat(64)}`);
   await p.waitForFunction(()=>/Lien de Clara refusé/.test(document.querySelector('#lotClara')?.parentElement?.textContent||''));
   assert.ok(!demandes.includes('MECHANT'));
+  // Lot remis par l'app Clara dans le fragment (Safari sans accès au serveur privé) : aucune demande réseau, import confirmé, doublon refusé.
+  const frag='#clara&lot='+require('node:zlib').deflateRawSync(lot).toString('base64url'),n0=demandes.length;
+  await p.evaluate(k=>localStorage.setItem(k,JSON.stringify({charges:[],readings:[],trash:[],teslaMonthly:{}})),key);await p.goto('https://charge.invalid/index.html?clara=x');
+  await p.goto('https://charge.invalid/index.html?clara=y'+frag);
+  await p.waitForFunction(()=>/À vérifier · 1/.test(document.querySelector('#lotClara')?.parentElement?.textContent||''));
+  assert.equal(await p.evaluate(()=>location.hash),'#clara','le lot disparaît de l’adresse');
+  await p.evaluate(()=>{document.querySelector('#apercuClara input[type=checkbox]').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='Confirmer les lignes cochées').click();});
+  assert.equal(JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key)).charges.length,1,'importée par le fragment');
+  await p.goto('https://charge.invalid/index.html?clara=z'+frag);
+  await p.waitForFunction(()=>/Doublon/.test(document.getElementById('apercuClara')?.textContent||''));
+  assert.equal(JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key)).charges.length,1,'doublon : toujours une');
+  assert.equal(demandes.length,n0,'aucune demande réseau');
+  await p.goto('https://charge.invalid/index.html?clara=w#clara&lot=%%%');
+  await p.waitForFunction(()=>/illisible/.test(document.querySelector('#lotClara')?.parentElement?.textContent||''));
   assert.deepEqual(errors,[]);
   console.log('Transfert direct Clara → Charge : OK (aperçu, confirmation, lecture unique, doublon, faux serveur)');
  }finally{await browser.close();}

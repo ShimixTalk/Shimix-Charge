@@ -72,8 +72,19 @@ function importerDepuisClara({zone, lire, ecrire, afficher, identifiant, cle}) {
   // Envoyé par Clara : #clara&serveur=https://….ts.net&jeton=… (après #, rien ne part vers GitHub). Lu une seule fois sur le serveur privé de Shim.
   async function depuisServeur(){
     const p=new URLSearchParams(location.hash.slice(1));
-    if(!p.has('clara')||!p.get('jeton'))return;
+    if(!p.has('clara')||!(p.get('jeton')||p.get('lot')))return;
     history.replaceState(null,'',location.pathname+'#clara');
+    // Lot remis par l'app Clara dans le fragment (jamais envoyé sur le réseau) : Safari n'a pas à joindre le serveur privé.
+    if(p.get('lot')){
+      info.textContent='Factures remises par Clara. Vérifie chaque ligne, puis confirme.';
+      return examiner(async()=>{
+        const b64=p.get('lot').replace(/-/g,'+').replace(/_/g,'/');
+        if(b64.length>4100000||!/^[A-Za-z0-9+/]+$/.test(b64))throw Error('Lot de Clara illisible. Redemande-le.');
+        const octets=Uint8Array.from(atob(b64+'='.repeat((4-b64.length%4)%4)),c=>c.charCodeAt(0));
+        const t=await new Response(new Blob([octets]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        if(t.length>5500000)throw Error('Lot trop volumineux.');return t;
+      });
+    }
     let serveur;
     try{serveur=new URL(p.get('serveur')||'');}catch{}
     if(!serveur||serveur.protocol!=='https:'||!/\.ts\.net$/.test(serveur.hostname)||serveur.pathname!=='/'||!/^[0-9a-f]{64}$/.test(p.get('jeton'))){
